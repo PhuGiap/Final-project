@@ -22,29 +22,32 @@ export async function register(req: Request, res: Response) {
   console.log("Validation passed");
 
   try {
-    const user = await loginUser(result.data);
+    const user = await registerUser(result.data);
+
+    const jwtSecret = process.env.JWT_SECRET;
+
+if (!jwtSecret) {
+  throw new Error("JWT_SECRET is not configured.");
+}
+
+const expiresIn = process.env.JWT_EXPIRES_IN || "1d";
 
 const token = jwt.sign(
-  {
-    userId: user.id,
-    email: user.email,
-  },
-  process.env.JWT_SECRET!,
-  {
-    expiresIn: process.env.JWT_EXPIRES_IN || "7d",
-  },
+  { userId: user.id },
+  jwtSecret,
+  { expiresIn: expiresIn as jwt.SignOptions["expiresIn"] },
 );
 
-console.log("Login successful:", user);
+    console.log("Register successful:", user);
 
-return res.status(200).json({
-  success: true,
-  message: "Đăng nhập thành công.",
-  data: {
-    user,
-    token,
-  },
-});
+    return res.status(201).json({
+      success: true,
+      message: "Đăng ký tài khoản thành công.",
+      data: {
+        user,
+        token,
+      },
+    });
   } catch (error) {
     console.error("Register error:", error);
 

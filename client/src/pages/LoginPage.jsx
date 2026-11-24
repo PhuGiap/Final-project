@@ -56,9 +56,9 @@ const handleLogin = async (data) => {
 
     const result = await response.json();
     console.log(
-  "FULL LOGIN RESPONSE:",
-  JSON.stringify(result, null, 2)
-);
+    "FULL LOGIN RESPONSE:",
+    JSON.stringify(result, null, 2)
+    );
     if (!response.ok) {
       console.error("Login failed:", result);
       return;

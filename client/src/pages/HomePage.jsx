@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useNavigate, Link } from "react-router-dom";
 import {
   ArrowLeftRight,
   ArrowRight,
@@ -7,16 +8,19 @@ import {
   CheckCircle2,
   Clock3,
   Headphones,
+  LogOut,
   MapPin,
   Menu,
   Search,
   ShieldCheck,
   Sparkles,
   Ticket,
+  UserCircle,
   Users,
   X,
 } from "lucide-react";
-import { Link } from "react-router-dom";
+import { useAuth } from "../app/AuthContext.jsx";
+import AITripSearch from "../components/home/AITripSearch.jsx";
 const popularRoutes = [
   {
     from: "Đà Nẵng",
@@ -45,6 +49,8 @@ const popularRoutes = [
 ];
 
 function HomePage() {
+  const navigate = useNavigate();
+  const { user, isAuthenticated, logout } = useAuth();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [tripType, setTripType] = useState("oneWay");
   const [from, setFrom] = useState("");
@@ -53,33 +59,85 @@ function HomePage() {
   const [returnDate, setReturnDate] = useState("");
   const [passengers, setPassengers] = useState("1");
   const [message, setMessage] = useState("");
-
+  const [trips, setTrips] = useState([]);
+  const [isSearching, setIsSearching] = useState(false);
+  const [searchError, setSearchError] = useState("");
   const swapLocations = () => {
     setFrom(to);
     setTo(from);
   };
 
-  const handleSearch = (event) => {
-    event.preventDefault();
+  const handleSearch = async (event) => {
+  event.preventDefault();
 
-    if (!from || !to || !departureDate) {
-      setMessage(
-        "Vui lòng nhập điểm đi, điểm đến và ngày khởi hành.",
-      );
-      return;
-    }
+  setMessage("");
+  setSearchError("");
+  setTrips([]);
 
-    if (from === to) {
-      setMessage(
-        "Điểm đi và điểm đến không được giống nhau.",
-      );
-      return;
-    }
-
+  if (!from.trim() || !to.trim() || !departureDate) {
     setMessage(
-      `Đang tìm chuyến từ ${from} đến ${to} vào ngày ${departureDate}.`,
+      "Vui lòng nhập điểm đi, điểm đến và ngày khởi hành.",
     );
-  };
+    return;
+  }
+
+  if (from.trim().toLowerCase() === to.trim().toLowerCase()) {
+    setMessage(
+      "Điểm đi và điểm đến không được giống nhau.",
+    );
+    return;
+  }
+
+  if (tripType === "roundTrip" && !returnDate) {
+    setMessage("Vui lòng chọn ngày về.");
+    return;
+  }
+
+  if (tripType === "roundTrip" && returnDate < departureDate) {
+    setMessage("Ngày về không được trước ngày đi.");
+    return;
+  }
+
+  setIsSearching(true);
+
+  try {
+    const params = new URLSearchParams({
+      from: from.trim(),
+      to: to.trim(),
+      departureDate,
+      passengers,
+    });
+
+    const response = await fetch(
+      `http://localhost:5000/api/trips/search?${params.toString()}`,
+    );
+
+    const result = await response.json();
+
+    if (!response.ok || !result.success) {
+      throw new Error(
+        result.message || "Không thể tìm kiếm chuyến xe.",
+      );
+    }
+
+    setTrips(result.data || []);
+
+    if (result.data?.length > 0) {
+      setMessage(`Tìm thấy ${result.data.length} chuyến xe phù hợp.`);
+    } else {
+      setMessage(
+        "Không tìm thấy chuyến xe phù hợp. Bạn hãy thử tuyến đường hoặc ngày khác.",
+      );
+    }
+  } catch (error) {
+    console.error("Search trips error:", error);
+    setSearchError(
+      error.message || "Không thể kết nối đến máy chủ.",
+    );
+  } finally {
+    setIsSearching(false);
+  }
+}; 
 
   const selectPopularRoute = (route) => {
     setFrom(route.from);
@@ -144,17 +202,60 @@ function HomePage() {
           </nav>
 
           <div className="hidden items-center gap-3 sm:flex">
-            <Link
-  to="/login"
-  className="rounded-xl border border-blue-600 px-5 py-2.5 font-semibold text-blue-600 hover:bg-blue-50"
->
-  Đăng nhập
-</Link>
+  {isAuthenticated ? (
+    <>
+          <button
+        type="button"
+        onClick={() => navigate("/my-bookings")}
+        className="flex items-center gap-2 rounded-xl px-3 py-2 font-semibold text-slate-700 transition hover:bg-blue-50 hover:text-blue-700"
+      >
+        <Ticket size={20} className="text-blue-600" />
+        Vé của tôi
+          </button>  
+          <button
+          type="button"
+          onClick={() => navigate("/profile")}
+          className="flex items-center gap-2 rounded-xl px-3 py-2 text-slate-700 transition hover:bg-blue-50 hover:text-blue-700"
+          title="Xem hồ sơ tài khoản"
+          >
+  <UserCircle size={22} className="text-blue-600" />
+  
 
-            <button className="rounded-xl bg-blue-600 px-5 py-2.5 font-semibold text-white shadow-sm transition hover:bg-blue-700">
-              Đăng ký
-            </button>
-          </div>
+
+  <span className="max-w-40 truncate font-semibold">
+    {user?.fullName || "Tài khoản"}
+  </span>
+</button>
+
+      <button
+        type="button"
+        onClick={logout}
+        className="flex items-center gap-2 rounded-xl px-4 py-2.5 font-semibold text-slate-600 transition hover:bg-red-50 hover:text-red-600"
+      >
+        <LogOut size={18} />
+        Đăng xuất
+      </button>
+    </>
+  ) : (
+    <>
+      <button
+        type="button"
+        onClick={() => navigate("/login")}
+        className="rounded-xl px-4 py-2.5 font-semibold text-slate-600 transition hover:bg-blue-50 hover:text-blue-700"
+      >
+        Đăng nhập
+      </button>
+
+      <button
+        type="button"
+        onClick={() => navigate("/register")}
+        className="rounded-xl bg-blue-600 px-5 py-2.5 font-semibold text-white shadow-sm transition hover:bg-blue-700"
+      >
+        Đăng ký
+      </button>
+    </>
+  )}
+</div>
 
           <button
             type="button"
@@ -197,15 +298,76 @@ function HomePage() {
                 Hỗ trợ
               </a>
 
-              <div className="flex gap-3 pt-2">
-                <button className="flex-1 rounded-xl border border-slate-200 py-2.5 font-semibold">
-                  Đăng nhập
-                </button>
+              <div className="pt-2">
+  {isAuthenticated ? (
+    <div className="space-y-3">
+   
+    <button
+      type="button"
+      onClick={() => {
+        navigate("/my-bookings");
+        setIsMenuOpen(false);
+      }}
+      className="flex w-full items-center gap-2 rounded-xl bg-blue-50 px-4 py-3 text-left font-semibold text-blue-700 transition hover:bg-blue-100"
+    >
+      <Ticket size={22} />
+      Vé của tôi
+    </button>
+   
+    <button
+      type="button"
+      onClick={() => {
+        navigate("/profile");
+        setIsMenuOpen(false);
+      }}
+      className="flex w-full items-center gap-2 rounded-xl bg-blue-50 px-4 py-3 text-left text-blue-700 transition hover:bg-blue-100"
+      title="Xem hồ sơ tài khoản"
+    >
+      <UserCircle size={22} />
 
-                <button className="flex-1 rounded-xl bg-blue-600 py-2.5 font-semibold text-white">
-                  Đăng ký
-                </button>
-              </div>
+      <span className="font-semibold">
+        {user?.fullName || "Tài khoản"}
+      </span>
+    </button>
+
+      <button
+        type="button"
+        onClick={() => {
+          logout();
+          setIsMenuOpen(false);
+        }}
+        className="flex w-full items-center justify-center gap-2 rounded-xl border border-red-100 py-2.5 font-semibold text-red-600 transition hover:bg-red-50"
+      >
+        <LogOut size={18} />
+        Đăng xuất
+      </button>
+    </div>
+  ) : (
+    <div className="flex gap-3">
+      <button
+        type="button"
+        onClick={() => {
+          navigate("/login");
+          setIsMenuOpen(false);
+        }}
+        className="flex-1 rounded-xl border border-slate-200 py-2.5 font-semibold transition hover:bg-blue-50"
+      >
+        Đăng nhập
+      </button>
+
+      <button
+        type="button"
+        onClick={() => {
+          navigate("/register");
+          setIsMenuOpen(false);
+        }}
+        className="flex-1 rounded-xl bg-blue-600 py-2.5 font-semibold text-white transition hover:bg-blue-700"
+      >
+        Đăng ký
+      </button>
+    </div>
+  )}
+</div>
             </nav>
           </div>
         )}
@@ -456,10 +618,110 @@ function HomePage() {
                   </p>
                 )}
               </form>
+              {searchError && (
+  <div
+    role="alert"
+    className="mt-4 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700"
+  >
+    {searchError}
+  </div>
+)}
+
+{isSearching && (
+  <div className="mt-5 flex items-center justify-center gap-3 rounded-xl bg-blue-50 p-5 text-sm font-medium text-blue-700">
+    <span className="h-5 w-5 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />
+    Đang tìm chuyến xe...
+  </div>
+)}
+
+{!isSearching && trips.length > 0 && (
+  <div className="mt-6 space-y-4">
+    <h3 className="text-lg font-bold text-slate-900">
+      Chuyến xe tìm được ({trips.length})
+    </h3>
+
+    {trips.map((trip) => (
+      <article
+        key={trip.id}
+        className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-blue-200 hover:shadow-md"
+      >
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+          <div>
+            <h4 className="text-lg font-bold text-slate-900">
+              {trip.operatorName}
+            </h4>
+            <p className="mt-1 text-sm text-slate-500">
+              {trip.busType}
+            </p>
+          </div>
+
+          <p className="text-xl font-extrabold text-blue-600">
+            {Number(trip.price).toLocaleString("vi-VN")}đ
+            <span className="ml-1 text-xs font-medium text-slate-500">
+              / người
+            </span>
+          </p>
+        </div>
+
+        <div className="mt-5 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+          <div>
+            <p className="text-base font-bold text-slate-900">
+              {new Date(trip.departureAt).toLocaleTimeString(
+                "vi-VN",
+                { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Ho_Chi_Minh" },
+              )}
+            </p>
+            <p className="mt-1 text-sm text-slate-500">
+              {trip.fromCity}
+            </p>
+          </div>
+
+          <div className="flex flex-col items-center text-slate-400">
+            <span className="text-xs">Đến</span>
+            <ArrowRight size={18} className="mt-1 text-blue-500" />
+          </div>
+
+          <div className="text-right">
+            <p className="text-base font-bold text-slate-900">
+              {new Date(trip.arrivalAt).toLocaleTimeString(
+                "vi-VN",
+                { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Ho_Chi_Minh" },
+              )}
+            </p>
+            <p className="mt-1 text-sm text-slate-500">
+              {trip.toCity}
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+          <span className="text-sm text-slate-500">
+            Còn {trip.availableSeats} / {trip.totalSeats} chỗ
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              navigate(`/trips/${trip.id}/seats`);
+            }}
+            className="rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-blue-700"
+          >
+            Chọn chuyến
+          </button>
+
+        </div>
+      </article>
+    ))}
+  </div>
+)}
             </div>
           </div>
         </section>
-
+        {/* AI Trip Search */}
+<section className="bg-slate-50 py-12 sm:py-16">
+  <div className="mx-auto max-w-7xl px-5 lg:px-8">
+    <AITripSearch />
+  </div>
+</section>
         {/* Features */}
         <section
           id="features"

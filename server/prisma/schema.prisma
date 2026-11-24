@@ -7,11 +7,110 @@ datasource db {
 }
 
 model User {
-  id        Int      @id @default(autoincrement())
+  id        Int       @id @default(autoincrement())
   fullName  String
-  email     String   @unique
-  phone     String   @unique
+  email     String    @unique
+  phone     String    @unique
   password  String
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  bookings  Booking[]
+}
+
+model Trip {
+  id             Int       @id @default(autoincrement())
+  operatorName   String
+  busType        String    @default("Giường nằm")
+  fromCity       String
+  toCity         String
+  departureAt    DateTime
+  arrivalAt      DateTime
+  price          Int
+  totalSeats     Int
+  availableSeats Int
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  seats          Seat[]
+  bookings       Booking[]
+
+  @@index([fromCity, toCity, departureAt])
+  @@index([departureAt])
+}
+
+model Seat {
+  id        Int      @id @default(autoincrement())
+  tripId    Int
+  seatCode  String
+  floor     Int      @default(1)
   createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+
+  trip         Trip          @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  bookingSeats BookingSeat[]
+
+  @@unique([tripId, seatCode])
+  @@index([tripId])
+}
+
+model Booking {
+  id          Int           @id @default(autoincrement())
+  bookingCode String        @unique @default(cuid())
+  userId      Int
+  tripId      Int
+  totalAmount Int
+  status      BookingStatus @default(PENDING)
+  expiresAt   DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  user        User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  trip        Trip          @relation(fields: [tripId], references: [id], onDelete: Restrict)
+  bookingSeats BookingSeat[]
+  payments     Payment[]
+  @@index([userId, createdAt])
+  @@index([tripId, status])
+}
+enum BookingStatus {
+  PENDING 
+  CONFIRMED
+  CANCELLED
+  EXPIRED
+}
+model BookingSeat {
+  id        Int      @id @default(autoincrement())
+  bookingId Int
+  seatId    Int
+  price     Int
+  createdAt DateTime @default(now())
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  seat    Seat    @relation(fields: [seatId], references: [id], onDelete: Restrict)
+
+  @@unique([bookingId, seatId])
+  @@index([seatId])
+}
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+}
+
+model Payment {
+  id            Int           @id @default(autoincrement())
+  bookingId     Int
+  txnRef        String        @unique
+  transactionNo String?       @unique
+  amount        Int
+  status        PaymentStatus @default(PENDING)
+  paymentMethod String        @default("VNPAY")
+  responseCode  String?
+  bankCode      String?
+  payDate       DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+
+  @@index([bookingId, status])
 }

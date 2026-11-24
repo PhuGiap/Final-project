@@ -5,6 +5,7 @@ const AuthContext = createContext(null);
 function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [token, setToken] = useState(null);
+  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     const savedToken = localStorage.getItem("busgo_token");
@@ -16,10 +17,13 @@ function AuthProvider({ children }) {
         setUser(JSON.parse(savedUser));
       } catch (error) {
         console.error("Failed to restore authentication:", error);
+
         localStorage.removeItem("busgo_token");
         localStorage.removeItem("busgo_user");
       }
     }
+
+    setIsLoading(false);
   }, []);
 
   const login = (userData, accessToken) => {
@@ -42,6 +46,7 @@ function AuthProvider({ children }) {
     user,
     token,
     isAuthenticated: Boolean(token && user),
+    isLoading,
     login,
     logout,
   };

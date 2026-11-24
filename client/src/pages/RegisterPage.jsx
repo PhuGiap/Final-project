@@ -14,8 +14,9 @@ import {
   User,
 } from "lucide-react";
 import { useForm } from "react-hook-form";
-
+import { useAuth } from "../app/AuthContext.jsx";
 // Register validation schema
+
 const registerSchema = z
   .object({
     fullName: z
@@ -64,7 +65,7 @@ const registerSchema = z
 
 function RegisterPage() {
   const navigate = useNavigate();
-
+  const { login } = useAuth();
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [successMessage, setSuccessMessage] = useState("");
@@ -87,43 +88,52 @@ function RegisterPage() {
   });
 
   const onSubmit = async (data) => {
-  setIsSubmitting(true);
-  setSuccessMessage("");
+    setIsSubmitting(true);
+    setSuccessMessage("");
 
-  try {
-    const response = await fetch("http://localhost:5000/api/auth/register", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        fullName: data.fullName,
-        email: data.email,
-        phone: data.phone,
-        password: data.password,
-      }),
-    });
+    try {
+      const response = await fetch("http://localhost:5000/api/auth/register", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          fullName: data.fullName,
+          email: data.email,
+          phone: data.phone,
+          password: data.password,
+        }),
+      });
 
-    const result = await response.json();
+      const result = await response.json();
 
-    if (!response.ok) {
-      console.error("Register failed:", result);
+      if (!response.ok) {
+        console.error("Register failed:", result);
+        setIsSubmitting(false);
+        return;
+      }
+
+      console.log("Register success:", result);
+
+      if (!result.data?.user || !result.data?.token) {
+        console.error("Register response is missing user or token.");
+        setIsSubmitting(false);
+        return;
+      }
+
+      login(result.data.user, result.data.token);
+
+      setSuccessMessage("Đăng ký tài khoản thành công!");
+
+      setTimeout(() => {
+        navigate("/");
+      }, 1800);
+    } catch (error) {
+      console.error("Register request error:", error);
       setIsSubmitting(false);
-      return;
     }
+  };
 
-    console.log("Register success:", result);
-
-    setSuccessMessage("Đăng ký tài khoản thành công!");
-
-    setTimeout(() => {
-      navigate("/");
-    }, 1800);
-  } catch (error) {
-    console.error("Register request error:", error);
-    setIsSubmitting(false);
-  }
-};
   return (
     <div className="min-h-screen bg-slate-50">
       {/* Header */}
