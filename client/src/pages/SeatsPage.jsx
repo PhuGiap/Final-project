@@ -2,6 +2,7 @@ import { useAuth } from "../app/AuthContext.jsx";
 import { createVnpayPayment } from "../features/paymentService.js";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { API_BASE_URL } from "../lib/api.js";
 import {
   ArrowLeft,
   ArrowRight,
@@ -17,7 +18,7 @@ import {
   X,
 } from "lucide-react";
 
-const API_BASE_URL = "http://localhost:5000/api/trips";
+const TRIPS_API_URL = `${API_BASE_URL}/trips`;
 
 const formatPrice = (value) =>
   `${Number(value || 0).toLocaleString("vi-VN")}đ`;
@@ -67,7 +68,7 @@ export default function SeatsPage() {
       setError("");
 
       try {
-        const response = await fetch(`${API_BASE_URL}/${id}/seats`, {
+        const response = await fetch(`${TRIPS_API_URL}/${id}/seats`, {
           signal: controller.signal,
         });
 

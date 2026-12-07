@@ -12,6 +12,7 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useAuth } from "../app/AuthContext.jsx";
+import { API_BASE_URL } from "../lib/api.js";
 const loginSchema = z.object({
   email: z
     .string()

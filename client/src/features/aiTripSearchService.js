@@ -1,5 +1,6 @@
+import { API_BASE_URL } from "../lib/api.js";
 
-const API_URL = "http://localhost:5000/api/ai/search";
+const API_URL = `${API_BASE_URL}/ai/search`;
 
 export const searchTripsWithAI = async (message) => {
   const response = await fetch(API_URL, {
