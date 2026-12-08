@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../app/AuthContext.jsx";
+import { API_BASE_URL } from "../lib/api.js";
 
 function EditProfilePage() {
   const { user: authUser, token, login } = useAuth();
@@ -19,15 +20,12 @@ function EditProfilePage() {
 
     async function loadProfile() {
       try {
-        const response = await fetch(
-          "http://localhost:5000/api/users/me",
-          {
-            headers: {
-              Authorization: `Bearer ${token}`,
-            },
-            signal: controller.signal,
-          },
-        );
+        const response = await fetch(`${API_BASE_URL}/users/me`, {
+  headers: {
+    Authorization: `Bearer ${token}`,
+  },
+  signal: controller.signal,
+});
 
         const result = await response.json();
 
@@ -81,20 +79,17 @@ function EditProfilePage() {
     setIsSaving(true);
 
     try {
-      const response = await fetch(
-        "http://localhost:5000/api/users/me",
-        {
-          method: "PATCH",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            fullName: trimmedName,
-            phone: trimmedPhone,
-          }),
-        },
-      );
+      const response = await fetch(`${API_BASE_URL}/users/me`, {
+  method: "PATCH",
+  headers: {
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${token}`,
+  },
+  body: JSON.stringify({
+    fullName: trimmedName,
+    phone: trimmedPhone,
+  }),
+});
 
       const result = await response.json();
 

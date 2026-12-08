@@ -1,7 +1,7 @@
 import { Link, useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { useAuth } from "../app/AuthContext.jsx";
-
+import { API_BASE_URL } from "../lib/api.js";
 function ProfilePage() {
   const { user: authUser, token, logout } = useAuth();
   const navigate = useNavigate();
@@ -22,16 +22,16 @@ function ProfilePage() {
           return;
         }
 
-        const response = await fetch(
-          "http://localhost:5000/api/users/me",
-          {
-            method: "GET",
-            headers: {
-              Authorization: `Bearer ${token}`,
-            },
-            signal: controller.signal,
+      const response = await fetch(
+        `${API_BASE_URL}/users/me`,
+        {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${token}`,
           },
-        );
+          signal: controller.signal,
+        },
+      );
 
         const result = await response.json();
 
