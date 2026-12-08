@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { useAuth } from "../app/AuthContext.jsx";
+import { API_BASE_URL } from "../lib/api.js";
 // Register validation schema
 
 const registerSchema = z
@@ -92,18 +93,18 @@ function RegisterPage() {
     setSuccessMessage("");
 
     try {
-      const response = await fetch("http://localhost:5000/api/auth/register", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          fullName: data.fullName,
-          email: data.email,
-          phone: data.phone,
-          password: data.password,
-        }),
-      });
+            const response = await fetch(`${API_BASE_URL}/auth/register`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              fullName: data.fullName,
+              email: data.email,
+              phone: data.phone,
+              password: data.password,
+            }),
+          });
 
       const result = await response.json();
 
