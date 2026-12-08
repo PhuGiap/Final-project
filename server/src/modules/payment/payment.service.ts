@@ -325,6 +325,7 @@ export const processVnpayIpn = async (
           { txnRef: { startsWith: `${txnRef}-` } },
         ],
       },
+      orderBy: { id: "asc" },
       include: {
         booking: {
           include: {
@@ -358,8 +359,7 @@ export const processVnpayIpn = async (
       return { RspCode: "00", Message: "Confirm Success" };
     }
 
-    const paymentIds = payments.map((item) => item.id);
-    const transactionNo = params.vnp_TransactionNo;
+    const transactionNo = params.vnp_TransactionNo?.trim() || null;
     const bankCode = params.vnp_BankCode;
     const payDateRaw = params.vnp_PayDate;
 
@@ -373,20 +373,31 @@ export const processVnpayIpn = async (
     const isSuccessful =
       responseCode === "00" && transactionStatus === "00";
 
+    const resolveTransactionNo = (index: number) =>
+      transactionNo
+        ? index === 0
+          ? transactionNo
+          : `${transactionNo}-${index + 1}`
+        : null;
+
     if (!isSuccessful) {
-      await prisma.payment.updateMany({
-        where: {
-          id: { in: paymentIds },
-          status: "PENDING",
-        },
-        data: {
-          status: "FAILED",
-          responseCode,
-          bankCode: bankCode || null,
-          transactionNo: transactionNo || null,
-          payDate,
-        },
-      });
+      await prisma.$transaction(
+        payments.map((payment, index) =>
+          prisma.payment.updateMany({
+            where: {
+              id: payment.id,
+              status: "PENDING",
+            },
+            data: {
+              status: "FAILED",
+              responseCode,
+              bankCode: bankCode || null,
+              transactionNo: resolveTransactionNo(index),
+              payDate,
+            },
+          }),
+        ),
+      );
 
       return { RspCode: "00", Message: "Confirm Success" };
     }
@@ -394,21 +405,28 @@ export const processVnpayIpn = async (
     const now = new Date();
 
     await prisma.$transaction(async (tx) => {
-      const updatedPayment = await tx.payment.updateMany({
-        where: {
-          id: { in: paymentIds },
-          status: "PENDING",
-        },
-        data: {
-          status: "SUCCESS",
-          responseCode,
-          bankCode: bankCode || null,
-          transactionNo: transactionNo || null,
-          payDate,
-        },
-      });
+      let updatedCount = 0;
 
-      if (updatedPayment.count === 0) {
+      for (let i = 0; i < payments.length; i++) {
+        const payment = payments[i];
+        const resUpdate = await tx.payment.updateMany({
+          where: {
+            id: payment.id,
+            status: "PENDING",
+          },
+          data: {
+            status: "SUCCESS",
+            responseCode,
+            bankCode: bankCode || null,
+            transactionNo: resolveTransactionNo(i),
+            payDate,
+          },
+        });
+
+        updatedCount += resUpdate.count;
+      }
+
+      if (updatedCount === 0) {
         return;
       }
 
