@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "../app/AuthContext.jsx";
 import AITripSearch from "../components/home/AITripSearch.jsx";
+import { API_BASE_URL } from "../lib/api.js";
 const popularRoutes = [
   {
     from: "Đà Nẵng",
@@ -109,8 +110,8 @@ function HomePage() {
     });
 
     const response = await fetch(
-      `http://localhost:5000/api/trips/search?${params.toString()}`,
-    );
+  `${API_BASE_URL}/trips/search?${params.toString()}`,
+  );
 
     const result = await response.json();
 
@@ -701,7 +702,7 @@ function HomePage() {
           <button
             type="button"
             onClick={() => {
-              navigate(`/trips/${trip.id}/seats`);
+              navigate(`/trips/${trip.id}/seats?passengers=${passengers}`);
             }}
             className="rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-blue-700"
           >

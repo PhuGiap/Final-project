@@ -179,7 +179,7 @@ const handleBooking = async () => {
   setIsBooking(true);
 
   try {
-    const response = await fetch("http://localhost:5000/api/bookings", {
+    const response = await fetch(`${API_BASE_URL}/bookings`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -200,7 +200,7 @@ const handleBooking = async () => {
     setBookingResult(result.data);
 
     // Refresh seat statuses after a successful booking.
-    const seatsResponse = await fetch(`${API_BASE_URL}/${id}/seats`);
+    const seatsResponse = await fetch(`${TRIPS_API_URL}/${id}/seats`);
     const seatsResult = await seatsResponse.json();
 
     if (seatsResponse.ok && seatsResult.success) {
@@ -549,6 +549,7 @@ if (isLoading) {
                 aria-live="polite"
                 className="rounded-3xl border border-blue-100 bg-white p-5 shadow-sm"
               >
+                {/* Header của card */}
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <h3 className="font-extrabold text-slate-900">
@@ -558,53 +559,7 @@ if (isLoading) {
                       Kiểm tra thông tin trước khi đặt vé.
                     </p>
                   </div>
-                  <button
-                      type="button"
-                      onClick={handleBooking}
-                      disabled={isBooking || !!bookingResult || isAuthLoading}
-                      className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 font-bold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300"
-                    >
-                      {isBooking ? "Đang tạo đơn..." : "Xác nhận đặt vé"}
-                  </button>
 
-{bookingError && (
-  <p role="alert" className="mt-3 text-sm text-red-600">
-    {bookingError}
-  </p>
-)}
-
-{bookingResult && (
-  <div className="mt-4 rounded-xl bg-emerald-50 p-4 text-sm text-emerald-800">
-    <p className="font-bold">Đặt vé thành công!</p>
-
-    <p className="mt-2">
-      Mã đặt vé: {bookingResult.bookingCode}
-    </p>
-
-    <p className="mt-1">
-      Tổng tiền: {formatPrice(bookingResult.totalAmount)}
-    </p>
-
-    <p className="mt-1">
-      Trạng thái: {bookingResult.status}
-    </p>
-
-    <button
-      type="button"
-      onClick={handleVnpayPayment}
-      disabled={isPaying}
-      className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 font-bold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300"
-    >
-      {isPaying ? "Đang chuyển đến VNPay..." : "Thanh toán qua VNPay"}
-    </button>
-
-    {paymentError && (
-      <p role="alert" className="mt-3 text-sm text-red-600">
-        {paymentError}
-      </p>
-    )}
-  </div>
-)}
                   <button
                     type="button"
                     onClick={() => setShowSummary(false)}
@@ -615,6 +570,7 @@ if (isLoading) {
                   </button>
                 </div>
 
+                {/* Chi tiết hành trình, ghế và tổng tiền */}
                 <div className="mt-4 space-y-3 text-sm">
                   <div className="flex justify-between gap-3">
                     <span className="text-slate-500">Hành trình</span>
@@ -640,12 +596,58 @@ if (isLoading) {
                   </div>
                 </div>
 
-                <p className="mt-4 rounded-xl bg-amber-50 p-3 text-xs leading-5 text-amber-800">
-                  Đây mới là bước xác nhận lựa chọn ghế. Chức năng tạo đơn
-                  đặt vé và thanh toán sẽ được tích hợp sau khi hoàn thành
-                  API đặt vé.
-                </p>
+                {/* Nút xác nhận đặt vé + thông báo lỗi + kết quả đặt vé */}
+                <button
+                  type="button"
+                  onClick={handleBooking}
+                  disabled={isBooking || !!bookingResult || isAuthLoading}
+                  className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 font-bold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+                >
+                  {isBooking ? "Đang tạo đơn..." : "Xác nhận đặt vé"}
+                </button>
+
+                {bookingError && (
+                  <p role="alert" className="mt-3 text-sm text-red-600">
+                    {bookingError}
+                  </p>
+                )}
+
+                {bookingResult && (
+                  <div className="mt-4 rounded-xl bg-emerald-50 p-4 text-sm text-emerald-800">
+                    <p className="font-bold">Đặt vé thành công!</p>
+
+                    <p className="mt-2">
+                      Mã đặt vé: {bookingResult.bookingCode}
+                    </p>
+
+                    <p className="mt-1">
+                      Tổng tiền: {formatPrice(bookingResult.totalAmount)}
+                    </p>
+
+                    <p className="mt-1">
+                      Trạng thái: {bookingResult.status}
+                    </p>
+
+                    <button
+                      type="button"
+                      onClick={handleVnpayPayment}
+                      disabled={isPaying}
+                      className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 font-bold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+                    >
+                      {isPaying
+                        ? "Đang chuyển đến VNPay..."
+                        : "Thanh toán qua VNPay"}
+                    </button>
+
+                    {paymentError && (
+                      <p role="alert" className="mt-3 text-sm text-red-600">
+                        {paymentError}
+                      </p>
+                    )}
+                  </div>
+                )}
               </section>
+            )}
             )}
           </aside>
         </div>
