@@ -147,10 +147,10 @@ export const vnpayIpnController = async (
     });
   }
 };
-export const vnpayReturnController = (
+export const vnpayReturnController = async (
   req: import("express").Request,
   res: Response,
-): void => {
+): Promise<void> => {
   const clientUrl = process.env.CLIENT_URL?.trim();
 
   if (!clientUrl) {
@@ -158,20 +158,35 @@ export const vnpayReturnController = (
     return;
   }
 
-  const txnRef =
-    typeof req.query.vnp_TxnRef === "string"
-      ? req.query.vnp_TxnRef
-      : "";
+  const rawQuery: Record<string, string> = {};
 
-  const responseCode =
-    typeof req.query.vnp_ResponseCode === "string"
-      ? req.query.vnp_ResponseCode
-      : "";
+  for (const [key, value] of Object.entries(req.query)) {
+    if (typeof value === "string") {
+      rawQuery[key] = value;
+    }
+  }
+
+  const txnRef = rawQuery.vnp_TxnRef || "";
+  const responseCode = rawQuery.vnp_ResponseCode || "";
+
+  let status = "processing";
+
+  try {
+    const ipnResult = await processVnpayIpn(rawQuery);
+
+    if (ipnResult.RspCode === "00") {
+      status = responseCode === "00" ? "success" : "failed";
+    } else {
+      status = "failed";
+    }
+  } catch (error) {
+    console.error("[VNPay] Return processing error:", error);
+  }
 
   const redirectUrl = new URL("/payment/result", clientUrl);
 
   redirectUrl.searchParams.set("txnRef", txnRef);
-  redirectUrl.searchParams.set("status", "processing");
+  redirectUrl.searchParams.set("status", status);
   redirectUrl.searchParams.set("responseCode", responseCode);
 
   res.redirect(302, redirectUrl.toString());
