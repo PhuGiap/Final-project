@@ -648,7 +648,6 @@ if (isLoading) {
                 )}
               </section>
             )}
-            )}
           </aside>
         </div>
       </div>
