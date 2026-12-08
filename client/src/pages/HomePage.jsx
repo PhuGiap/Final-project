@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, useSearchParams, Link } from "react-router-dom";
 import {
   ArrowLeftRight,
   ArrowRight,
@@ -22,6 +22,7 @@ import {
 import { useAuth } from "../app/AuthContext.jsx";
 import AITripSearch from "../components/home/AITripSearch.jsx";
 import { API_BASE_URL } from "../lib/api.js";
+
 const popularRoutes = [
   {
     from: "Đà Nẵng",
@@ -66,161 +67,163 @@ function HomePage() {
   const [isSearching, setIsSearching] = useState(false);
   const [searchError, setSearchError] = useState("");
   const [returnTrips, setReturnTrips] = useState([]);
+
   useEffect(() => {
-  const qFrom = searchParams.get("from");
-  const qTo = searchParams.get("to");
-  const qDate = searchParams.get("departureDate");
-  const qPassengers = searchParams.get("passengers") || "1";
+    const qFrom = searchParams.get("from");
+    const qTo = searchParams.get("to");
+    const qDate = searchParams.get("departureDate");
+    const qPassengers = searchParams.get("passengers") || "1";
 
-  if (!qFrom || !qTo || !qDate) return;
+    if (!qFrom || !qTo || !qDate) return;
 
-  setFrom(qFrom);
-  setTo(qTo);
-  setDepartureDate(qDate);
-  setPassengers(qPassengers);
-  setTripType("oneWay");
+    setFrom(qFrom);
+    setTo(qTo);
+    setDepartureDate(qDate);
+    setPassengers(qPassengers);
+    setTripType("oneWay");
 
-  const autoSearchReturn = async () => {
-    setIsSearching(true);
-    setSearchError("");
-    setTrips([]);
+    const autoSearchReturn = async () => {
+      setIsSearching(true);
+      setSearchError("");
+      setTrips([]);
 
-    try {
-      const params = new URLSearchParams({
-        from: qFrom,
-        to: qTo,
-        departureDate: qDate,
-        passengers: qPassengers,
-      });
+      try {
+        const params = new URLSearchParams({
+          from: qFrom,
+          to: qTo,
+          departureDate: qDate,
+          passengers: qPassengers,
+        });
 
-      const res = await fetch(
-        `${API_BASE_URL}/trips/search?${params.toString()}`,
-      );
-      const result = await res.json();
-
-      if (res.ok && result.success) {
-        const list = result.data || [];
-        setTrips(list);
-        setMessage(
-          list.length > 0
-            ? `Chọn chuyến chiều về (${qFrom} → ${qTo}): tìm thấy ${list.length} chuyến.`
-            : `Không tìm thấy chuyến chiều về cho ngày ${qDate}.`,
+        const res = await fetch(
+          `${API_BASE_URL}/trips/search?${params.toString()}`,
         );
-      }
-    } catch {
-      setSearchError("Không thể tải danh sách chuyến chiều về.");
-    } finally {
-      setIsSearching(false);
-    }
-  };
+        const result = await res.json();
 
-  autoSearchReturn();
-}, [searchParams]);
+        if (res.ok && result.success) {
+          const list = result.data || [];
+          setTrips(list);
+          setMessage(
+            list.length > 0
+              ? `Chọn chuyến chiều về (${qFrom} → ${qTo}): tìm thấy ${list.length} chuyến.`
+              : `Không tìm thấy chuyến chiều về cho ngày ${qDate}.`,
+          );
+        }
+      } catch {
+        setSearchError("Không thể tải danh sách chuyến chiều về.");
+      } finally {
+        setIsSearching(false);
+      }
+    };
+
+    autoSearchReturn();
+  }, [searchParams]);
+
   const swapLocations = () => {
     setFrom(to);
     setTo(from);
   };
 
-const handleSearch = async (event) => {
-  event.preventDefault();
+  const handleSearch = async (event) => {
+    event.preventDefault();
 
-  setMessage("");
-  setSearchError("");
-  setTrips([]);
-  setReturnTrips([]);
+    setMessage("");
+    setSearchError("");
+    setTrips([]);
+    setReturnTrips([]);
 
-  if (!from.trim() || !to.trim() || !departureDate) {
-    setMessage(
-      "Vui lòng nhập điểm đi, điểm đến và ngày khởi hành.",
-    );
-    return;
-  }
-
-  if (from.trim().toLowerCase() === to.trim().toLowerCase()) {
-    setMessage(
-      "Điểm đi và điểm đến không được giống nhau.",
-    );
-    return;
-  }
-
-  if (tripType === "roundTrip" && !returnDate) {
-    setMessage("Vui lòng chọn ngày về.");
-    return;
-  }
-
-  if (tripType === "roundTrip" && returnDate < departureDate) {
-    setMessage("Ngày về không được trước ngày đi.");
-    return;
-  }
-
-  setIsSearching(true);
-
-  try {
-    // 1. Tìm chuyến chiều đi
-    const params = new URLSearchParams({
-      from: from.trim(),
-      to: to.trim(),
-      departureDate,
-      passengers,
-    });
-
-    const response = await fetch(
-      `${API_BASE_URL}/trips/search?${params.toString()}`,
-    );
-
-    const result = await response.json();
-
-    if (!response.ok || !result.success) {
-      throw new Error(
-        result.message || "Không thể tìm kiếm chuyến xe.",
+    if (!from.trim() || !to.trim() || !departureDate) {
+      setMessage(
+        "Vui lòng nhập điểm đi, điểm đến và ngày khởi hành.",
       );
+      return;
     }
 
-    const outboundData = result.data || [];
-    setTrips(outboundData);
+    if (from.trim().toLowerCase() === to.trim().toLowerCase()) {
+      setMessage(
+        "Điểm đi và điểm đến không được giống nhau.",
+      );
+      return;
+    }
 
-    // 2. Nếu là khứ hồi thì tìm thêm chuyến chiều về
-    let returnData = [];
-    if (tripType === "roundTrip") {
-      const returnParams = new URLSearchParams({
-        from: to.trim(),
-        to: from.trim(),
-        departureDate: returnDate,
+    if (tripType === "roundTrip" && !returnDate) {
+      setMessage("Vui lòng chọn ngày về.");
+      return;
+    }
+
+    if (tripType === "roundTrip" && returnDate < departureDate) {
+      setMessage("Ngày về không được trước ngày đi.");
+      return;
+    }
+
+    setIsSearching(true);
+
+    try {
+      // 1. Tìm chuyến chiều đi
+      const params = new URLSearchParams({
+        from: from.trim(),
+        to: to.trim(),
+        departureDate,
         passengers,
       });
 
-      const returnResponse = await fetch(
-        `${API_BASE_URL}/trips/search?${returnParams.toString()}`,
+      const response = await fetch(
+        `${API_BASE_URL}/trips/search?${params.toString()}`,
       );
-      const returnResult = await returnResponse.json();
 
-      if (returnResponse.ok && returnResult.success) {
-        returnData = returnResult.data || [];
-        setReturnTrips(returnData);
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(
+          result.message || "Không thể tìm kiếm chuyến xe.",
+        );
       }
-    }
 
-    // 3. Hiển thị thông báo kết quả
-    if (tripType === "roundTrip") {
-      setMessage(
-        `Tìm thấy ${outboundData.length} chuyến chiều đi và ${returnData.length} chuyến chiều về.`,
+      const outboundData = result.data || [];
+      setTrips(outboundData);
+
+      // 2. Nếu là khứ hồi thì tìm thêm chuyến chiều về
+      let returnData = [];
+      if (tripType === "roundTrip") {
+        const returnParams = new URLSearchParams({
+          from: to.trim(),
+          to: from.trim(),
+          departureDate: returnDate,
+          passengers,
+        });
+
+        const returnResponse = await fetch(
+          `${API_BASE_URL}/trips/search?${returnParams.toString()}`,
+        );
+        const returnResult = await returnResponse.json();
+
+        if (returnResponse.ok && returnResult.success) {
+          returnData = returnResult.data || [];
+          setReturnTrips(returnData);
+        }
+      }
+
+      // 3. Hiển thị thông báo kết quả
+      if (tripType === "roundTrip") {
+        setMessage(
+          `Tìm thấy ${outboundData.length} chuyến chiều đi và ${returnData.length} chuyến chiều về.`,
+        );
+      } else if (outboundData.length > 0) {
+        setMessage(`Tìm thấy ${outboundData.length} chuyến xe phù hợp.`);
+      } else {
+        setMessage(
+          "Không tìm thấy chuyến xe phù hợp. Bạn hãy thử tuyến đường hoặc ngày khác.",
+        );
+      }
+    } catch (error) {
+      console.error("Search trips error:", error);
+      setSearchError(
+        error.message || "Không thể kết nối đến máy chủ.",
       );
-    } else if (outboundData.length > 0) {
-      setMessage(`Tìm thấy ${outboundData.length} chuyến xe phù hợp.`);
-    } else {
-      setMessage(
-        "Không tìm thấy chuyến xe phù hợp. Bạn hãy thử tuyến đường hoặc ngày khác.",
-      );
+    } finally {
+      setIsSearching(false);
     }
-  } catch (error) {
-    console.error("Search trips error:", error);
-    setSearchError(
-      error.message || "Không thể kết nối đến máy chủ.",
-    );
-  } finally {
-    setIsSearching(false);
-  }
-};
+  };
 
   const selectPopularRoute = (route) => {
     setFrom(route.from);
@@ -232,21 +235,22 @@ const handleSearch = async (event) => {
       behavior: "smooth",
     });
   };
+
   const buildSeatsUrl = (tripId) => {
-  const query = new URLSearchParams({ passengers });
+    const query = new URLSearchParams({ passengers });
 
-  if (isSelectingReturnLeg) {
-    query.set("tripType", "roundTrip");
-    query.set("leg", "return");
-  } else if (tripType === "roundTrip" && returnDate) {
-    query.set("tripType", "roundTrip");
-    query.set("returnDate", returnDate);
-    query.set("returnFrom", to.trim());
-    query.set("returnTo", from.trim());
-  }
+    if (isSelectingReturnLeg) {
+      query.set("tripType", "roundTrip");
+      query.set("leg", "return");
+    } else if (tripType === "roundTrip" && returnDate) {
+      query.set("tripType", "roundTrip");
+      query.set("returnDate", returnDate);
+      query.set("returnFrom", to.trim());
+      query.set("returnTo", from.trim());
+    }
 
-  return `/trips/${tripId}/seats?${query.toString()}`;
-};
+    return `/trips/${tripId}/seats?${query.toString()}`;
+  };
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800">
@@ -300,60 +304,57 @@ const handleSearch = async (event) => {
           </nav>
 
           <div className="hidden items-center gap-3 sm:flex">
-  {isAuthenticated ? (
-    <>
-          <button
-        type="button"
-        onClick={() => navigate("/my-bookings")}
-        className="flex items-center gap-2 rounded-xl px-3 py-2 font-semibold text-slate-700 transition hover:bg-blue-50 hover:text-blue-700"
-      >
-        <Ticket size={20} className="text-blue-600" />
-        Vé của tôi
-          </button>  
-          <button
-          type="button"
-          onClick={() => navigate("/profile")}
-          className="flex items-center gap-2 rounded-xl px-3 py-2 text-slate-700 transition hover:bg-blue-50 hover:text-blue-700"
-          title="Xem hồ sơ tài khoản"
-          >
-  <UserCircle size={22} className="text-blue-600" />
-  
+            {isAuthenticated ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => navigate("/my-bookings")}
+                  className="flex items-center gap-2 rounded-xl px-3 py-2 font-semibold text-slate-700 transition hover:bg-blue-50 hover:text-blue-700"
+                >
+                  <Ticket size={20} className="text-blue-600" />
+                  Vé của tôi
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate("/profile")}
+                  className="flex items-center gap-2 rounded-xl px-3 py-2 text-slate-700 transition hover:bg-blue-50 hover:text-blue-700"
+                  title="Xem hồ sơ tài khoản"
+                >
+                  <UserCircle size={22} className="text-blue-600" />
+                  <span className="max-w-40 truncate font-semibold">
+                    {user?.fullName || "Tài khoản"}
+                  </span>
+                </button>
 
+                <button
+                  type="button"
+                  onClick={logout}
+                  className="flex items-center gap-2 rounded-xl px-4 py-2.5 font-semibold text-slate-600 transition hover:bg-red-50 hover:text-red-600"
+                >
+                  <LogOut size={18} />
+                  Đăng xuất
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => navigate("/login")}
+                  className="rounded-xl px-4 py-2.5 font-semibold text-slate-600 transition hover:bg-blue-50 hover:text-blue-700"
+                >
+                  Đăng nhập
+                </button>
 
-  <span className="max-w-40 truncate font-semibold">
-    {user?.fullName || "Tài khoản"}
-  </span>
-</button>
-
-      <button
-        type="button"
-        onClick={logout}
-        className="flex items-center gap-2 rounded-xl px-4 py-2.5 font-semibold text-slate-600 transition hover:bg-red-50 hover:text-red-600"
-      >
-        <LogOut size={18} />
-        Đăng xuất
-      </button>
-    </>
-  ) : (
-    <>
-      <button
-        type="button"
-        onClick={() => navigate("/login")}
-        className="rounded-xl px-4 py-2.5 font-semibold text-slate-600 transition hover:bg-blue-50 hover:text-blue-700"
-      >
-        Đăng nhập
-      </button>
-
-      <button
-        type="button"
-        onClick={() => navigate("/register")}
-        className="rounded-xl bg-blue-600 px-5 py-2.5 font-semibold text-white shadow-sm transition hover:bg-blue-700"
-      >
-        Đăng ký
-      </button>
-    </>
-  )}
-</div>
+                <button
+                  type="button"
+                  onClick={() => navigate("/register")}
+                  className="rounded-xl bg-blue-600 px-5 py-2.5 font-semibold text-white shadow-sm transition hover:bg-blue-700"
+                >
+                  Đăng ký
+                </button>
+              </>
+            )}
+          </div>
 
           <button
             type="button"
@@ -397,75 +398,74 @@ const handleSearch = async (event) => {
               </a>
 
               <div className="pt-2">
-  {isAuthenticated ? (
-    <div className="space-y-3">
-   
-    <button
-      type="button"
-      onClick={() => {
-        navigate("/my-bookings");
-        setIsMenuOpen(false);
-      }}
-      className="flex w-full items-center gap-2 rounded-xl bg-blue-50 px-4 py-3 text-left font-semibold text-blue-700 transition hover:bg-blue-100"
-    >
-      <Ticket size={22} />
-      Vé của tôi
-    </button>
-   
-    <button
-      type="button"
-      onClick={() => {
-        navigate("/profile");
-        setIsMenuOpen(false);
-      }}
-      className="flex w-full items-center gap-2 rounded-xl bg-blue-50 px-4 py-3 text-left text-blue-700 transition hover:bg-blue-100"
-      title="Xem hồ sơ tài khoản"
-    >
-      <UserCircle size={22} />
+                {isAuthenticated ? (
+                  <div className="space-y-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigate("/my-bookings");
+                        setIsMenuOpen(false);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-xl bg-blue-50 px-4 py-3 text-left font-semibold text-blue-700 transition hover:bg-blue-100"
+                    >
+                      <Ticket size={22} />
+                      Vé của tôi
+                    </button>
 
-      <span className="font-semibold">
-        {user?.fullName || "Tài khoản"}
-      </span>
-    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigate("/profile");
+                        setIsMenuOpen(false);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-xl bg-blue-50 px-4 py-3 text-left text-blue-700 transition hover:bg-blue-100"
+                      title="Xem hồ sơ tài khoản"
+                    >
+                      <UserCircle size={22} />
 
-      <button
-        type="button"
-        onClick={() => {
-          logout();
-          setIsMenuOpen(false);
-        }}
-        className="flex w-full items-center justify-center gap-2 rounded-xl border border-red-100 py-2.5 font-semibold text-red-600 transition hover:bg-red-50"
-      >
-        <LogOut size={18} />
-        Đăng xuất
-      </button>
-    </div>
-  ) : (
-    <div className="flex gap-3">
-      <button
-        type="button"
-        onClick={() => {
-          navigate("/login");
-          setIsMenuOpen(false);
-        }}
-        className="flex-1 rounded-xl border border-slate-200 py-2.5 font-semibold transition hover:bg-blue-50"
-      >
-        Đăng nhập
-      </button>
+                      <span className="font-semibold">
+                        {user?.fullName || "Tài khoản"}
+                      </span>
+                    </button>
 
-      <button
-        type="button"
-        onClick={() => {
-          navigate("/register");
-          setIsMenuOpen(false);
-        }}
-        className="flex-1 rounded-xl bg-blue-600 py-2.5 font-semibold text-white transition hover:bg-blue-700"
-      >
-        Đăng ký
-      </button>
-    </div>
-  )}
-</div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        logout();
+                        setIsMenuOpen(false);
+                      }}
+                      className="flex w-full items-center justify-center gap-2 rounded-xl border border-red-100 py-2.5 font-semibold text-red-600 transition hover:bg-red-50"
+                    >
+                      <LogOut size={18} />
+                      Đăng xuất
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex gap-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigate("/login");
+                        setIsMenuOpen(false);
+                      }}
+                      className="flex-1 rounded-xl border border-slate-200 py-2.5 font-semibold transition hover:bg-blue-50"
+                    >
+                      Đăng nhập
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigate("/register");
+                        setIsMenuOpen(false);
+                      }}
+                      className="flex-1 rounded-xl bg-blue-600 py-2.5 font-semibold text-white transition hover:bg-blue-700"
+                    >
+                      Đăng ký
+                    </button>
+                  </div>
+                )}
+              </div>
             </nav>
           </div>
         )}
@@ -716,108 +716,169 @@ const handleSearch = async (event) => {
                   </p>
                 )}
               </form>
+
               {searchError && (
-  <div
-    role="alert"
-    className="mt-4 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700"
-  >
-    {searchError}
-  </div>
-)}
-
-{isSearching && (
-  <div className="mt-5 flex items-center justify-center gap-3 rounded-xl bg-blue-50 p-5 text-sm font-medium text-blue-700">
-    <span className="h-5 w-5 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />
-    Đang tìm chuyến xe...
-  </div>
-)}
-
-{!isSearching && trips.length > 0 && (
-  <div className="mt-6 space-y-4">
-    <h3 className="text-lg font-bold text-slate-900">
-      Chuyến xe tìm được ({trips.length})
-    </h3>
-
-    {trips.map((trip) => (
-      <article
-        key={trip.id}
-        className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-blue-200 hover:shadow-md"
-      >
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
-          <div>
-            <h4 className="text-lg font-bold text-slate-900">
-              {trip.operatorName}
-            </h4>
-            <p className="mt-1 text-sm text-slate-500">
-              {trip.busType}
-            </p>
-          </div>
-
-          <p className="text-xl font-extrabold text-blue-600">
-            {Number(trip.price).toLocaleString("vi-VN")}đ
-            <span className="ml-1 text-xs font-medium text-slate-500">
-              / người
-            </span>
-          </p>
-        </div>
-
-        <div className="mt-5 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
-          <div>
-            <p className="text-base font-bold text-slate-900">
-              {new Date(trip.departureAt).toLocaleTimeString(
-                "vi-VN",
-                { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Ho_Chi_Minh" },
+                <div
+                  role="alert"
+                  className="mt-4 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700"
+                >
+                  {searchError}
+                </div>
               )}
-            </p>
-            <p className="mt-1 text-sm text-slate-500">
-              {trip.fromCity}
-            </p>
-          </div>
 
-          <div className="flex flex-col items-center text-slate-400">
-            <span className="text-xs">Đến</span>
-            <ArrowRight size={18} className="mt-1 text-blue-500" />
-          </div>
-
-          <div className="text-right">
-            <p className="text-base font-bold text-slate-900">
-              {new Date(trip.arrivalAt).toLocaleTimeString(
-                "vi-VN",
-                { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Ho_Chi_Minh" },
+              {isSearching && (
+                <div className="mt-5 flex items-center justify-center gap-3 rounded-xl bg-blue-50 p-5 text-sm font-medium text-blue-700">
+                  <span className="h-5 w-5 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />
+                  Đang tìm chuyến xe...
+                </div>
               )}
-            </p>
-            <p className="mt-1 text-sm text-slate-500">
-              {trip.toCity}
-            </p>
-          </div>
-        </div>
 
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
-          <span className="text-sm text-slate-500">
-            Còn {trip.availableSeats} / {trip.totalSeats} chỗ
-          </span>
-          <button
-            type="button"
-            onClick={() => navigate(buildSeatsUrl(trip.id))}
-            className="rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-blue-700"
-          >
-            Chọn chuyến
-          </button>
+              {!isSearching && trips.length > 0 && (
+                <div className="mt-6 space-y-4">
+                  <h3 className="text-lg font-bold text-slate-900">
+                    Chuyến xe tìm được ({trips.length})
+                  </h3>
 
-        </div>
-      </article>
-    ))}
-  </div>
-)}
+                  {trips.map((trip) => (
+                    <article
+                      key={trip.id}
+                      className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-blue-200 hover:shadow-md"
+                    >
+                      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+                        <div>
+                          <h4 className="text-lg font-bold text-slate-900">
+                            {trip.operatorName}
+                          </h4>
+                          <p className="mt-1 text-sm text-slate-500">
+                            {trip.busType}
+                          </p>
+                        </div>
+
+                        <p className="text-xl font-extrabold text-blue-600">
+                          {Number(trip.price).toLocaleString("vi-VN")}đ
+                          <span className="ml-1 text-xs font-medium text-slate-500">
+                            / người
+                          </span>
+                        </p>
+                      </div>
+
+                      <div className="mt-5 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+                        <div>
+                          <p className="text-base font-bold text-slate-900">
+                            {new Date(trip.departureAt).toLocaleTimeString(
+                              "vi-VN",
+                              {
+                                hour: "2-digit",
+                                minute: "2-digit",
+                                timeZone: "Asia/Ho_Chi_Minh",
+                              },
+                            )}
+                          </p>
+                          <p className="mt-1 text-sm text-slate-500">
+                            {trip.fromCity}
+                          </p>
+                        </div>
+
+                        <div className="flex flex-col items-center text-slate-400">
+                          <span className="text-xs">Đến</span>
+                          <ArrowRight size={18} className="mt-1 text-blue-500" />
+                        </div>
+
+                        <div className="text-right">
+                          <p className="text-base font-bold text-slate-900">
+                            {new Date(trip.arrivalAt).toLocaleTimeString(
+                              "vi-VN",
+                              {
+                                hour: "2-digit",
+                                minute: "2-digit",
+                                timeZone: "Asia/Ho_Chi_Minh",
+                              },
+                            )}
+                          </p>
+                          <p className="mt-1 text-sm text-slate-500">
+                            {trip.toCity}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+                        <span className="text-sm text-slate-500">
+                          Còn {trip.availableSeats} / {trip.totalSeats} chỗ
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => navigate(buildSeatsUrl(trip.id))}
+                          className="rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-blue-700"
+                        >
+                          Chọn chuyến
+                        </button>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
+
+              {!isSearching && tripType === "roundTrip" && (
+                <div className="mt-6 space-y-4 border-t border-slate-100 pt-6">
+                  <h3 className="text-lg font-bold text-slate-900">
+                    Chuyến chiều về ({returnTrips.length}) · {to} → {from}
+                  </h3>
+
+                  {returnTrips.length === 0 ? (
+                    <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-500">
+                      Chưa tìm thấy chuyến chiều về cho ngày {returnDate}.
+                    </p>
+                  ) : (
+                    returnTrips.map((rTrip) => (
+                      <article
+                        key={rTrip.id}
+                        className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-blue-200 hover:shadow-md"
+                      >
+                        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+                          <div>
+                            <h4 className="text-lg font-bold text-slate-900">
+                              {rTrip.operatorName}
+                            </h4>
+                            <p className="mt-1 text-sm text-slate-500">
+                              {rTrip.busType}
+                            </p>
+                          </div>
+                          <p className="text-xl font-extrabold text-blue-600">
+                            {Number(rTrip.price).toLocaleString("vi-VN")}đ
+                            <span className="ml-1 text-xs font-medium text-slate-500">
+                              / người
+                            </span>
+                          </p>
+                        </div>
+
+                        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+                          <span className="text-sm text-slate-500">
+                            Còn {rTrip.availableSeats} / {rTrip.totalSeats} chỗ
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => navigate(buildSeatsUrl(rTrip.id))}
+                            className="rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-blue-700"
+                          >
+                            Chọn chuyến về
+                          </button>
+                        </div>
+                      </article>
+                    ))
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </section>
+
         {/* AI Trip Search */}
-<section className="bg-slate-50 py-12 sm:py-16">
-  <div className="mx-auto max-w-7xl px-5 lg:px-8">
-    <AITripSearch />
-  </div>
-</section>
+        <section className="bg-slate-50 py-12 sm:py-16">
+          <div className="mx-auto max-w-7xl px-5 lg:px-8">
+            <AITripSearch />
+          </div>
+        </section>
+
         {/* Features */}
         <section
           id="features"
