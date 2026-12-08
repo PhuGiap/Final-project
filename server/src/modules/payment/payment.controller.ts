@@ -22,25 +22,41 @@ export const createVnpayPaymentController = async (
       return;
     }
 
-    const { bookingId } = req.body as {
+    const { bookingId, bookingIds } = req.body as {
       bookingId?: unknown;
+      bookingIds?: unknown;
     };
 
-    if (
-      typeof bookingId !== "number" ||
-      !Number.isSafeInteger(bookingId) ||
-      bookingId < 1
-    ) {
+    const rawIds: unknown[] = Array.isArray(bookingIds)
+      ? bookingIds
+      : bookingId !== undefined
+        ? [bookingId]
+        : [];
+
+    const normalizedIds: number[] = [];
+
+    for (const item of rawIds) {
+      if (
+        typeof item === "number" &&
+        Number.isSafeInteger(item) &&
+        item >= 1 &&
+        !normalizedIds.includes(item)
+      ) {
+        normalizedIds.push(item);
+      }
+    }
+
+    if (normalizedIds.length === 0 || normalizedIds.length !== rawIds.length) {
       res.status(400).json({
         success: false,
-        message: "ID đặt vé không hợp lệ.",
+        message: "Danh sách ID đặt vé không hợp lệ.",
       });
       return;
     }
 
     const result = await createVnpayPayment(
       userId,
-      bookingId,
+      normalizedIds,
       req.ip || "127.0.0.1",
     );
 

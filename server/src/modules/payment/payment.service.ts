@@ -62,7 +62,6 @@ const formatVnpayDate = (date: Date): string => {
   );
 };
 
-
 const sortAndEncodeParams = (
   params: Record<string, string>,
 ): string => {
@@ -91,25 +90,37 @@ const createVnpaySignature = (
     .digest("hex");
 };
 
+const normalizeIpAddress = (ipAddress: string): string => {
+  const normalized = ipAddress.replace(/^::ffff:/, "").trim();
+
+  if (
+    !normalized ||
+    normalized.length > 45 ||
+    !/^[0-9a-fA-F:.]+$/.test(normalized)
+  ) {
+    return "127.0.0.1";
+  }
+
+  return normalized;
+};
 
 export const createVnpayPayment = async (
   userId: number,
-  bookingId: number,
+  bookingIds: number[],
   ipAddress: string,
 ) => {
   if (!Number.isSafeInteger(userId) || userId < 1) {
     throw new PaymentError("Người dùng không hợp lệ.", 401);
   }
 
-  if (!Number.isSafeInteger(bookingId) || bookingId < 1) {
+  if (!Array.isArray(bookingIds) || bookingIds.length === 0) {
     throw new PaymentError("ID đặt vé không hợp lệ.", 400);
   }
 
   const { tmnCode, hashSecret, paymentUrl, returnUrl } = getVnpayConfig();
-
   const now = new Date();
 
-  // Expire overdue holds before checking the requested booking.
+  // Expire overdue holds before checking the requested bookings.
   await prisma.booking.updateMany({
     where: {
       userId,
@@ -119,9 +130,9 @@ export const createVnpayPayment = async (
     data: { status: "EXPIRED" },
   });
 
-  const booking = await prisma.booking.findFirst({
+  const bookings = await prisma.booking.findMany({
     where: {
-      id: bookingId,
+      id: { in: bookingIds },
       userId,
     },
     select: {
@@ -138,93 +149,92 @@ export const createVnpayPayment = async (
     },
   });
 
-  if (!booking) {
-    throw new PaymentError("Không tìm thấy vé.", 404);
+  if (bookings.length !== bookingIds.length) {
+    throw new PaymentError("Không tìm thấy đầy đủ thông tin vé.", 404);
   }
 
-  if (booking.status !== "PENDING") {
-    throw new PaymentError(
-      "Vé không ở trạng thái chờ thanh toán.",
-      409,
-    );
+  for (const booking of bookings) {
+    if (booking.status !== "PENDING") {
+      throw new PaymentError(
+        `Vé ${booking.bookingCode} không ở trạng thái chờ thanh toán.`,
+        409,
+      );
+    }
+
+    if (!booking.expiresAt || booking.expiresAt <= now) {
+      await prisma.booking.updateMany({
+        where: {
+          id: booking.id,
+          userId,
+          status: "PENDING",
+        },
+        data: { status: "EXPIRED" },
+      });
+
+      throw new PaymentError(
+        `Thời gian giữ vé ${booking.bookingCode} đã hết. Vui lòng đặt vé lại.`,
+        409,
+      );
+    }
+
+    if (booking.trip.departureAt <= now) {
+      throw new PaymentError(
+        "Chuyến xe đã khởi hành hoặc không còn hợp lệ.",
+        400,
+      );
+    }
+
+    if (
+      !Number.isSafeInteger(booking.totalAmount) ||
+      booking.totalAmount <= 0
+    ) {
+      throw new PaymentError("Số tiền thanh toán không hợp lệ.", 400);
+    }
   }
 
-  if (!booking.expiresAt || booking.expiresAt <= now) {
-    await prisma.booking.updateMany({
-      where: {
-        id: booking.id,
-        userId,
-        status: "PENDING",
-      },
-      data: { status: "EXPIRED" },
-    });
+  const primaryBooking = bookings[0];
+  const totalAmount = bookings.reduce((sum, item) => sum + item.totalAmount, 0);
+  const batchTxnRef = `${primaryBooking.id}${Date.now()}${randomBytes(4).toString("hex")}`;
 
-    throw new PaymentError(
-      "Thời gian giữ vé đã hết. Vui lòng đặt vé lại.",
-      409,
-    );
-  }
-
-  if (booking.trip.departureAt <= now) {
-    throw new PaymentError(
-      "Chuyến xe đã khởi hành hoặc không còn hợp lệ.",
-      400,
-    );
-  }
-
-  if (
-    !Number.isSafeInteger(booking.totalAmount) ||
-    booking.totalAmount <= 0
-  ) {
-    throw new PaymentError("Số tiền thanh toán không hợp lệ.", 400);
-  }
-
-  // Reuse an existing pending payment for this booking when possible.
-  let payment = await prisma.payment.findFirst({
+  await prisma.payment.deleteMany({
     where: {
-      bookingId: booking.id,
+      bookingId: { in: bookingIds },
       status: "PENDING",
-    },
-    orderBy: { createdAt: "desc" },
-    select: {
-      id: true,
-      txnRef: true,
-      amount: true,
     },
   });
 
-  if (payment && payment.amount !== booking.totalAmount) {
-    throw new PaymentError(
-      "Số tiền thanh toán không khớp với thông tin vé.",
-      409,
-    );
-  }
+  const createdPayments = await prisma.$transaction(
+    bookings.map((item, index) =>
+      prisma.payment.create({
+        data: {
+          bookingId: item.id,
+          txnRef:
+            bookings.length === 1
+              ? batchTxnRef
+              : `${batchTxnRef}-${index + 1}`,
+          amount: item.totalAmount,
+          status: "PENDING",
+          paymentMethod: "VNPAY",
+        },
+        select: {
+          id: true,
+          txnRef: true,
+          amount: true,
+        },
+      }),
+    ),
+  );
 
-  if (!payment) {
-    payment = await prisma.payment.create({
-      data: {
-        bookingId: booking.id,
-        txnRef: `${booking.id}${Date.now()}${randomBytes(4).toString("hex")}`,
-        amount: booking.totalAmount,
-        status: "PENDING",
-        paymentMethod: "VNPAY",
-      },
-      select: {
-        id: true,
-        txnRef: true,
-        amount: true,
-      },
-    });
-  }
+  const bookingCodesLabel = bookings.map((item) => item.bookingCode).join(" ");
 
   const params: Record<string, string> = {
     vnp_Version: VN_PAY_VERSION,
     vnp_Command: "pay",
     vnp_TmnCode: tmnCode,
-    vnp_Amount: String(payment.amount * 100),
+    vnp_Amount: String(totalAmount * 100),
     vnp_CurrCode: VN_PAY_CURRENCY,
-    vnp_TxnRef: payment.txnRef,
-    vnp_OrderInfo: `Thanh toan ve BusGo ${booking.bookingCode}`,
+    vnp_TxnRef: batchTxnRef,
+    vnp_OrderInfo: `Thanh toan ve BusGo ${bookingCodesLabel}`,
     vnp_OrderType: "other",
     vnp_Locale: VN_PAY_LOCALE,
     vnp_ReturnUrl: returnUrl,
@@ -236,26 +246,13 @@ export const createVnpayPayment = async (
   const signature = createVnpaySignature(params, hashSecret);
 
   return {
-    paymentId: payment.id,
-    txnRef: payment.txnRef,
-    amount: payment.amount,
+    paymentId: createdPayments[0].id,
+    txnRef: batchTxnRef,
+    amount: totalAmount,
     paymentUrl: `${paymentUrl}?${queryString}&vnp_SecureHash=${signature}`,
   };
 };
 
-const normalizeIpAddress = (ipAddress: string): string => {
-  const normalized = ipAddress.replace(/^::ffff:/, "").trim();
-
-  if (
-    !normalized ||
-    normalized.length > 45 ||
-    !/^[0-9a-fA-F:.]+$/.test(normalized)
-  ) {
-    return "127.0.0.1";
-  }
-
-  return normalized;
-};
 export interface VnpayIpnResult {
   RspCode: string;
   Message: string;
@@ -321,8 +318,13 @@ export const processVnpayIpn = async (
   }
 
   try {
-    const payment = await prisma.payment.findUnique({
-      where: { txnRef },
+    const payments = await prisma.payment.findMany({
+      where: {
+        OR: [
+          { txnRef },
+          { txnRef: { startsWith: `${txnRef}-` } },
+        ],
+      },
       include: {
         booking: {
           include: {
@@ -334,19 +336,29 @@ export const processVnpayIpn = async (
       },
     });
 
-    if (!payment) {
+    if (payments.length === 0) {
       return { RspCode: "01", Message: "Order not found" };
     }
 
-    if (amountInSmallestUnit !== payment.amount * 100) {
+    const expectedTotalAmount = payments.reduce(
+      (sum, item) => sum + item.amount,
+      0,
+    );
+
+    if (amountInSmallestUnit !== expectedTotalAmount * 100) {
       return { RspCode: "04", Message: "Invalid amount" };
     }
 
     // A previously processed notification is acknowledged idempotently.
-    if (payment.status === "SUCCESS" || payment.status === "FAILED") {
+    if (
+      payments.every(
+        (item) => item.status === "SUCCESS" || item.status === "FAILED",
+      )
+    ) {
       return { RspCode: "00", Message: "Confirm Success" };
     }
 
+    const paymentIds = payments.map((item) => item.id);
     const transactionNo = params.vnp_TransactionNo;
     const bankCode = params.vnp_BankCode;
     const payDateRaw = params.vnp_PayDate;
@@ -364,7 +376,7 @@ export const processVnpayIpn = async (
     if (!isSuccessful) {
       await prisma.payment.updateMany({
         where: {
-          id: payment.id,
+          id: { in: paymentIds },
           status: "PENDING",
         },
         data: {
@@ -380,17 +392,11 @@ export const processVnpayIpn = async (
     }
 
     const now = new Date();
-    const booking = payment.booking;
-    const bookingIsEligible =
-      booking.status === "PENDING" &&
-      booking.expiresAt !== null &&
-      booking.expiresAt > now &&
-      booking.trip.departureAt > now;
 
     await prisma.$transaction(async (tx) => {
       const updatedPayment = await tx.payment.updateMany({
         where: {
-          id: payment.id,
+          id: { in: paymentIds },
           status: "PENDING",
         },
         data: {
@@ -406,29 +412,36 @@ export const processVnpayIpn = async (
         return;
       }
 
-      if (bookingIsEligible) {
-        await tx.booking.updateMany({
-          where: {
-            id: booking.id,
-            status: "PENDING",
-            expiresAt: { gt: now },
-            trip: {
-              departureAt: { gt: now },
+      for (const payment of payments) {
+        const booking = payment.booking;
+        const bookingIsEligible =
+          booking.status === "PENDING" &&
+          booking.expiresAt !== null &&
+          booking.expiresAt > now &&
+          booking.trip.departureAt > now;
+
+        if (bookingIsEligible) {
+          await tx.booking.updateMany({
+            where: {
+              id: booking.id,
+              status: "PENDING",
+              expiresAt: { gt: now },
+              trip: {
+                departureAt: { gt: now },
+              },
             },
-          },
-          data: {
-            status: "CONFIRMED",
-            expiresAt: null,
-          },
-        });
+            data: {
+              status: "CONFIRMED",
+              expiresAt: null,
+            },
+          });
+        } else {
+          console.error(
+            `[VNPay] Payment ${txnRef} succeeded, but booking ${booking.id} is no longer eligible. Manual review/refund may be required.`,
+          );
+        }
       }
     });
-
-    if (!bookingIsEligible) {
-      console.error(
-        `[VNPay] Payment ${txnRef} succeeded, but booking ${booking.id} is no longer eligible. Manual review/refund may be required.`,
-      );
-    }
 
     return { RspCode: "00", Message: "Confirm Success" };
   } catch (error) {
@@ -436,6 +449,7 @@ export const processVnpayIpn = async (
     return { RspCode: "99", Message: "Unknown error" };
   }
 };
+
 export const getPaymentStatus = async (
   userId: number,
   txnRef: string,
@@ -448,13 +462,17 @@ export const getPaymentStatus = async (
     throw new PaymentError("Mã giao dịch không hợp lệ.", 400);
   }
 
-  const payment = await prisma.payment.findFirst({
+  const matchedPayments = await prisma.payment.findMany({
     where: {
-      txnRef,
+      OR: [
+        { txnRef },
+        { txnRef: { startsWith: `${txnRef}-` } },
+      ],
       booking: {
         userId,
       },
     },
+    orderBy: { id: "asc" },
     select: {
       txnRef: true,
       amount: true,
@@ -473,24 +491,33 @@ export const getPaymentStatus = async (
     },
   });
 
-  if (!payment) {
+  if (matchedPayments.length === 0) {
     throw new PaymentError(
       "Không tìm thấy giao dịch hoặc bạn không có quyền xem giao dịch này.",
       404,
     );
   }
+
+  const primaryPayment = matchedPayments[0];
+  const combinedAmount = matchedPayments.reduce(
+    (sum, item) => sum + item.amount,
+    0,
+  );
+
   return {
-    txnRef: payment.txnRef,
-    amount: payment.amount,
-    paymentStatus: payment.status,
-    paymentMethod: payment.paymentMethod,
-    createdAt: payment.createdAt,
-    updatedAt: payment.updatedAt,
+    txnRef,
+    amount: combinedAmount,
+    paymentStatus: primaryPayment.status,
+    paymentMethod: primaryPayment.paymentMethod,
+    createdAt: primaryPayment.createdAt,
+    updatedAt: primaryPayment.updatedAt,
     booking: {
-      id: payment.booking.id,
-      bookingCode: payment.booking.bookingCode,
-      status: payment.booking.status,
-      expiresAt: payment.booking.expiresAt,
+      id: primaryPayment.booking.id,
+      bookingCode: matchedPayments
+        .map((item) => item.booking.bookingCode)
+        .join(", "),
+      status: primaryPayment.booking.status,
+      expiresAt: primaryPayment.booking.expiresAt,
     },
   };
-}
+};

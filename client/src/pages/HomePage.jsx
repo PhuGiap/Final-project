@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import {
   ArrowLeftRight,
@@ -51,6 +51,8 @@ const popularRoutes = [
 
 function HomePage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const isSelectingReturnLeg = searchParams.get("leg") === "return";
   const { user, isAuthenticated, logout } = useAuth();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [tripType, setTripType] = useState("oneWay");
@@ -64,6 +66,56 @@ function HomePage() {
   const [isSearching, setIsSearching] = useState(false);
   const [searchError, setSearchError] = useState("");
   const [returnTrips, setReturnTrips] = useState([]);
+  useEffect(() => {
+  const qFrom = searchParams.get("from");
+  const qTo = searchParams.get("to");
+  const qDate = searchParams.get("departureDate");
+  const qPassengers = searchParams.get("passengers") || "1";
+
+  if (!qFrom || !qTo || !qDate) return;
+
+  setFrom(qFrom);
+  setTo(qTo);
+  setDepartureDate(qDate);
+  setPassengers(qPassengers);
+  setTripType("oneWay");
+
+  const autoSearchReturn = async () => {
+    setIsSearching(true);
+    setSearchError("");
+    setTrips([]);
+
+    try {
+      const params = new URLSearchParams({
+        from: qFrom,
+        to: qTo,
+        departureDate: qDate,
+        passengers: qPassengers,
+      });
+
+      const res = await fetch(
+        `${API_BASE_URL}/trips/search?${params.toString()}`,
+      );
+      const result = await res.json();
+
+      if (res.ok && result.success) {
+        const list = result.data || [];
+        setTrips(list);
+        setMessage(
+          list.length > 0
+            ? `Chọn chuyến chiều về (${qFrom} → ${qTo}): tìm thấy ${list.length} chuyến.`
+            : `Không tìm thấy chuyến chiều về cho ngày ${qDate}.`,
+        );
+      }
+    } catch {
+      setSearchError("Không thể tải danh sách chuyến chiều về.");
+    } finally {
+      setIsSearching(false);
+    }
+  };
+
+  autoSearchReturn();
+}, [searchParams]);
   const swapLocations = () => {
     setFrom(to);
     setTo(from);
@@ -181,17 +233,20 @@ const handleSearch = async (event) => {
     });
   };
   const buildSeatsUrl = (tripId) => {
-    const query = new URLSearchParams({ passengers });
+  const query = new URLSearchParams({ passengers });
 
-    if (tripType === "roundTrip" && returnDate) {
-      query.set("tripType", "roundTrip");
-      query.set("returnDate", returnDate);
-      query.set("returnFrom", to.trim());
-      query.set("returnTo", from.trim());
-    }
+  if (isSelectingReturnLeg) {
+    query.set("tripType", "roundTrip");
+    query.set("leg", "return");
+  } else if (tripType === "roundTrip" && returnDate) {
+    query.set("tripType", "roundTrip");
+    query.set("returnDate", returnDate);
+    query.set("returnFrom", to.trim());
+    query.set("returnTo", from.trim());
+  }
 
-    return `/trips/${tripId}/seats?${query.toString()}`;
-  };
+  return `/trips/${tripId}/seats?${query.toString()}`;
+};
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800">

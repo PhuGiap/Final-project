@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { ArrowLeft, ArrowRight, Bus, Clock, Armchair } from "lucide-react";
-
-const API_URL = "http://localhost:5000/api/trips/search";
+import { API_BASE_URL } from "../lib/api.js";
+const API_URL = `${API_BASE_URL}/trips/search`;
 
 const normalizeCity = (value = "") =>
   value

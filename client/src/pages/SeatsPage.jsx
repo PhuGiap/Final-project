@@ -242,10 +242,20 @@ const handleVnpayPayment = async () => {
   setPaymentError("");
 
   try {
-    const payment = await createVnpayPayment(token, bookingResult.id);
+    const isCombinedRoundTrip =
+      isRoundTrip && leg === "return" && Boolean(outboundBooking?.id);
+    const targetBookingIds = isCombinedRoundTrip
+      ? [outboundBooking.id, bookingResult.id]
+      : bookingResult.id;
+
+    const payment = await createVnpayPayment(token, targetBookingIds);
 
     if (!payment.paymentUrl) {
       throw new Error("Không nhận được đường dẫn thanh toán VNPay.");
+    }
+
+    if (isCombinedRoundTrip) {
+      sessionStorage.removeItem("busgo_outbound_booking");
     }
 
     window.location.href = payment.paymentUrl;
@@ -296,35 +306,17 @@ if (isLoading) {
       </main>
     );
   }
-  const handleGoToReturnTrip = async () => {
-  try {
-    const params = new URLSearchParams({
-      from: returnFrom,
-      to: returnTo,
-      departureDate: returnDate,
-      passengers: String(passengerCount),
-    });
+  const handleGoToReturnTrip = () => {
+  const params = new URLSearchParams({
+    from: returnFrom,
+    to: returnTo,
+    departureDate: returnDate,
+    passengers: String(passengerCount),
+    tripType: "oneWay",
+    leg: "return",
+  });
 
-    const res = await fetch(
-      `${API_BASE_URL}/trips/search?${params.toString()}`,
-    );
-    const data = await res.json();
-    const firstReturnTrip = data?.data?.[0];
-
-    const nextQuery = new URLSearchParams({
-      passengers: String(passengerCount),
-      tripType: "roundTrip",
-      leg: "return",
-    });
-
-    if (firstReturnTrip?.id) {
-      navigate(`/trips/${firstReturnTrip.id}/seats?${nextQuery.toString()}`);
-    } else {
-      navigate(`/trips?${params.toString()}`);
-    }
-  } catch {
-    navigate("/");
-  }
+  navigate(`/?${params.toString()}`);
 };
 
   return (
@@ -678,15 +670,20 @@ if (isLoading) {
                     </p>
 
                     <button
-                      type="button"
-                      onClick={handleVnpayPayment}
-                      disabled={isPaying}
-                      className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 font-bold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300"
-                    >
-                      {isPaying
-                        ? "Đang chuyển đến VNPay..."
-                        : "Thanh toán qua VNPay"}
-                    </button>
+                        type="button"
+                        onClick={handleVnpayPayment}
+                        disabled={isPaying}
+                        className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 font-bold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+                      >
+                        {isPaying
+                          ? "Đang chuyển đến VNPay..."
+                          : isRoundTrip && leg === "return" && outboundBooking
+                            ? `Thanh toán 2 vé qua VNPay (${formatPrice(
+                                Number(outboundBooking.totalAmount || 0) +
+                                  Number(bookingResult.totalAmount || 0),
+                              )})`
+                            : "Thanh toán qua VNPay"}
+                      </button>
                     {isRoundTrip && leg === "outbound" && (
                       <button
                         type="button"

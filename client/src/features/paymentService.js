@@ -24,11 +24,27 @@ async function paymentRequest(url, token, options = {}) {
   return result.data;
 }
 
-export async function createVnpayPayment(token, bookingId) {
-  return paymentRequest("/payments/vnpay", token, {
+export async function createVnpayPayment(token, bookingIdOrIds) {
+  const payload = Array.isArray(bookingIdOrIds)
+    ? { bookingIds: bookingIdOrIds }
+    : { bookingId: bookingIdOrIds };
+
+  const response = await fetch(`${API_BASE_URL}/payments/vnpay`, {
     method: "POST",
-    body: JSON.stringify({ bookingId }),
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
   });
+
+  const result = await response.json();
+
+  if (!response.ok || !result.success) {
+    throw new Error(result.message || "Không thể tạo thanh toán VNPay.");
+  }
+
+  return result.data;
 }
 
 export async function getPaymentStatus(token, txnRef) {
