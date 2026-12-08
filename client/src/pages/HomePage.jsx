@@ -63,17 +63,19 @@ function HomePage() {
   const [trips, setTrips] = useState([]);
   const [isSearching, setIsSearching] = useState(false);
   const [searchError, setSearchError] = useState("");
+  const [returnTrips, setReturnTrips] = useState([]);
   const swapLocations = () => {
     setFrom(to);
     setTo(from);
   };
 
-  const handleSearch = async (event) => {
+const handleSearch = async (event) => {
   event.preventDefault();
 
   setMessage("");
   setSearchError("");
   setTrips([]);
+  setReturnTrips([]);
 
   if (!from.trim() || !to.trim() || !departureDate) {
     setMessage(
@@ -102,6 +104,7 @@ function HomePage() {
   setIsSearching(true);
 
   try {
+    // 1. Tìm chuyến chiều đi
     const params = new URLSearchParams({
       from: from.trim(),
       to: to.trim(),
@@ -110,8 +113,8 @@ function HomePage() {
     });
 
     const response = await fetch(
-  `${API_BASE_URL}/trips/search?${params.toString()}`,
-  );
+      `${API_BASE_URL}/trips/search?${params.toString()}`,
+    );
 
     const result = await response.json();
 
@@ -121,10 +124,37 @@ function HomePage() {
       );
     }
 
-    setTrips(result.data || []);
+    const outboundData = result.data || [];
+    setTrips(outboundData);
 
-    if (result.data?.length > 0) {
-      setMessage(`Tìm thấy ${result.data.length} chuyến xe phù hợp.`);
+    // 2. Nếu là khứ hồi thì tìm thêm chuyến chiều về
+    let returnData = [];
+    if (tripType === "roundTrip") {
+      const returnParams = new URLSearchParams({
+        from: to.trim(),
+        to: from.trim(),
+        departureDate: returnDate,
+        passengers,
+      });
+
+      const returnResponse = await fetch(
+        `${API_BASE_URL}/trips/search?${returnParams.toString()}`,
+      );
+      const returnResult = await returnResponse.json();
+
+      if (returnResponse.ok && returnResult.success) {
+        returnData = returnResult.data || [];
+        setReturnTrips(returnData);
+      }
+    }
+
+    // 3. Hiển thị thông báo kết quả
+    if (tripType === "roundTrip") {
+      setMessage(
+        `Tìm thấy ${outboundData.length} chuyến chiều đi và ${returnData.length} chuyến chiều về.`,
+      );
+    } else if (outboundData.length > 0) {
+      setMessage(`Tìm thấy ${outboundData.length} chuyến xe phù hợp.`);
     } else {
       setMessage(
         "Không tìm thấy chuyến xe phù hợp. Bạn hãy thử tuyến đường hoặc ngày khác.",
@@ -138,7 +168,7 @@ function HomePage() {
   } finally {
     setIsSearching(false);
   }
-}; 
+};
 
   const selectPopularRoute = (route) => {
     setFrom(route.from);
@@ -149,6 +179,18 @@ function HomePage() {
       top: 0,
       behavior: "smooth",
     });
+  };
+  const buildSeatsUrl = (tripId) => {
+    const query = new URLSearchParams({ passengers });
+
+    if (tripType === "roundTrip" && returnDate) {
+      query.set("tripType", "roundTrip");
+      query.set("returnDate", returnDate);
+      query.set("returnFrom", to.trim());
+      query.set("returnTo", from.trim());
+    }
+
+    return `/trips/${tripId}/seats?${query.toString()}`;
   };
 
   return (
@@ -701,9 +743,7 @@ function HomePage() {
           </span>
           <button
             type="button"
-            onClick={() => {
-              navigate(`/trips/${trip.id}/seats?passengers=${passengers}`);
-            }}
+            onClick={() => navigate(buildSeatsUrl(trip.id))}
             className="rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-blue-700"
           >
             Chọn chuyến

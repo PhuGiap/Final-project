@@ -48,7 +48,20 @@ export default function SeatsPage() {
     1,
     Math.min(10, Number(searchParams.get("passengers")) || 1),
   );
+  const isRoundTrip = searchParams.get("tripType") === "roundTrip";
+  const returnDate = searchParams.get("returnDate") || "";
+  const returnFrom = searchParams.get("returnFrom") || "";
+  const returnTo = searchParams.get("returnTo") || "";
+  const leg = searchParams.get("leg") || "outbound";
 
+  const [outboundBooking, setOutboundBooking] = useState(() => {
+    try {
+      const saved = sessionStorage.getItem("busgo_outbound_booking");
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
   const [trip, setTrip] = useState(null);
   const [selectedSeats, setSelectedSeats] = useState([]);
   const [activeFloor, setActiveFloor] = useState(1);
@@ -198,7 +211,13 @@ const handleBooking = async () => {
     }
 
     setBookingResult(result.data);
-
+    if (isRoundTrip && leg === "outbound") {
+      sessionStorage.setItem(
+        "busgo_outbound_booking",
+        JSON.stringify(result.data),
+      );
+      setOutboundBooking(result.data);
+    }
     // Refresh seat statuses after a successful booking.
     const seatsResponse = await fetch(`${TRIPS_API_URL}/${id}/seats`);
     const seatsResult = await seatsResponse.json();
@@ -277,6 +296,36 @@ if (isLoading) {
       </main>
     );
   }
+  const handleGoToReturnTrip = async () => {
+  try {
+    const params = new URLSearchParams({
+      from: returnFrom,
+      to: returnTo,
+      departureDate: returnDate,
+      passengers: String(passengerCount),
+    });
+
+    const res = await fetch(
+      `${API_BASE_URL}/trips/search?${params.toString()}`,
+    );
+    const data = await res.json();
+    const firstReturnTrip = data?.data?.[0];
+
+    const nextQuery = new URLSearchParams({
+      passengers: String(passengerCount),
+      tripType: "roundTrip",
+      leg: "return",
+    });
+
+    if (firstReturnTrip?.id) {
+      navigate(`/trips/${firstReturnTrip.id}/seats?${nextQuery.toString()}`);
+    } else {
+      navigate(`/trips?${params.toString()}`);
+    }
+  } catch {
+    navigate("/");
+  }
+};
 
   return (
     <main className="min-h-screen bg-slate-50 px-4 py-6 sm:px-6 sm:py-10">
@@ -638,6 +687,34 @@ if (isLoading) {
                         ? "Đang chuyển đến VNPay..."
                         : "Thanh toán qua VNPay"}
                     </button>
+                    {isRoundTrip && leg === "outbound" && (
+                      <button
+                        type="button"
+                        onClick={handleGoToReturnTrip}
+                        className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-blue-600 bg-white px-5 py-3 font-bold text-blue-600 transition hover:bg-blue-50"
+                      >
+                        Chọn ghế chiều về ({returnFrom} → {returnTo})
+                        <ArrowRight size={17} />
+                      </button>
+                    )}
+
+                    {isRoundTrip && leg === "return" && outboundBooking && (
+                      <div className="mt-4 rounded-xl border border-emerald-200 bg-white p-3 text-xs text-slate-700">
+                        <p className="font-bold text-emerald-700">
+                          Đã đặt đủ 2 vé khứ hồi:
+                        </p>
+                        <p className="mt-1">
+                          • Chiều đi:{" "}
+                          <strong>{outboundBooking.bookingCode}</strong> (
+                          {formatPrice(outboundBooking.totalAmount)})
+                        </p>
+                        <p className="mt-0.5">
+                          • Chiều về:{" "}
+                          <strong>{bookingResult.bookingCode}</strong> (
+                          {formatPrice(bookingResult.totalAmount)})
+                        </p>
+                      </div>
+                    )}
 
                     {paymentError && (
                       <p role="alert" className="mt-3 text-sm text-red-600">
